@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IDR Pain Tracker — Pantau Penderitaan Rupiah</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%230a0a0f'/><text x='32' y='46' text-anchor='middle' font-size='36' font-weight='800' fill='%23ff6b6b'>Rp</text></svg>">
+<meta property="og:title" content="IDR Pain Tracker — Pantau Penderitaan Rupiah">
+<meta property="og:description" content="Track USD/IDR, SGD/IDR & 6 other currencies. How bad is Rupiah today?">
+<meta property="og:image" content="https://idr-pain-tracker.vercel.app/api/og">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://idr-pain-tracker.vercel.app">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="IDR Pain Tracker">
+<meta name="twitter:description" content="Track USD/IDR & more — how bad is Rupiah today?">
+<meta name="twitter:image" content="https://idr-pain-tracker.vercel.app/api/og">
+<style>
+  *,*::before,*::after { box-sizing:border-box; margin:0; padding:0 }
+  :root {
+    --bg: #0a0a0f;
+    --surface: #14141f;
+    --surface2: #1c1c2e;
+    --border: #2a2a3e;
+    --text: #e0e0e8;
+    --text-dim: #8888a0;
+    --red: #e74c3c;
+    --red-glow: #ff6b6b;
+    --green: #2ecc71;
+    --green-glow: #55efc4;
+    --gold: #f1c40f;
+    --gold-glow: #f9e547;
+    --purple: #9b59b6;
+    --cyan: #00d4ff;
+    --radius: 12px;
+    --radius-sm: 8px;
+  }
+  html { font-size: 16px }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    background-image:
+      radial-gradient(ellipse at 50% 0%, rgba(231,76,60,0.10) 0%, transparent 60%),
+      radial-gradient(ellipse at 80% 100%, rgba(241,196,15,0.04) 0%, transparent 50%);
+  }
+  .container { max-width: 960px; margin:0 auto; padding: 20px 16px 40px }
+
+  /* Header */
+  .header { text-align:center; padding:40px 20px 16px }
+  .header h1 {
+    font-size:clamp(1.5rem, 5vw, 2.4rem); font-weight:800; margin:8px 0;
+    background:linear-gradient(135deg, var(--red-glow), var(--gold));
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text;
+  }
+  .header-subtitle { color:var(--text-dim); font-size:0.9rem; font-style:italic; min-height:1.5em }
+
+  /* Currency Card Achievements */
+  .section-title {
+    font-size:1rem; font-weight:700; margin-bottom:12px; display:flex; align-items:center; gap:8px; color:var(--text);
+  }
+  .section-title .count-badge { font-size:0.7rem; background:var(--surface2); padding:2px 8px; border-radius:10px; color:var(--text-dim) }
+  .currency-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:14px; margin-bottom:24px }
+  .currency-card {
+    background:var(--surface); border:1px solid var(--border); border-radius:var(--radius);
+    padding:16px; transition:all 0.3s ease; position:relative; overflow:hidden; cursor:default;
+    display:flex; flex-direction:column;
+  }
+  .currency-card:hover { border-color:var(--text-dim); transform:translateY(-2px); box-shadow:0 8px 32px rgba(0,0,0,0.3) }
+  .currency-card__header { display:flex; align-items:center; gap:8px; margin-bottom:8px }
+  .currency-card__flag { width:28px; height:20px; border-radius:2px; object-fit:cover; flex-shrink:0 }
+  .currency-card__code { font-weight:700; font-size:0.85rem; color:var(--text) }
+  .currency-card__name { font-size:0.65rem; color:var(--text-dim) }
+  .currency-card__rate {
+    font-size:clamp(1.2rem, 2.5vw, 1.5rem); font-weight:800; font-variant-numeric:tabular-nums;
+    font-family:'JetBrains Mono','Fira Code','Cascadia Code',monospace; margin-bottom:4px;
+  }
+  .currency-card__change { font-size:0.8rem; font-weight:600; display:flex; align-items:center; gap:4px }
+  .currency-card__avg { font-size:0.7rem; font-weight:500; margin-top:2px; opacity:0.8 }
+  .currency-card__next-ach {
+    margin-top:14px; padding:10px 12px; background:var(--surface2); border-radius:8px;
+    display:flex; flex-direction:column; gap:4px; font-size:0.72rem;
+  }
+  .next-ach__label { color:var(--gold); font-weight:600; font-size:0.75rem }
+  .next-ach__threshold { color:var(--text-dim); font-family:'JetBrains Mono','Fira Code',monospace; font-size:0.7rem }
+  .currency-card.pulse { animation:cardPulse 0.6s ease }
+  @keyframes cardPulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.02)} }
+
+  /* Popup */
+  .popup-overlay {
+    position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+    z-index:1000; pointer-events:none; opacity:0; transition:opacity 0.3s ease;
+    background:rgba(0,0,0,0.6);
+  }
+  .popup-overlay.active { opacity:1; pointer-events:auto }
+  .popup-card {
+    background:var(--surface2); border:2px solid var(--gold); border-radius:var(--radius);
+    padding:32px 40px; text-align:center; box-shadow:0 0 60px rgba(241,196,15,0.2);
+    animation:popupBounce 0.5s cubic-bezier(0.175,0.885,0.32,1.275);
+    max-width:380px; margin:0 20px;
+  }
+  .popup-card.legendary { border-color:var(--red-glow); box-shadow:0 0 80px rgba(255,107,107,0.25) }
+  @keyframes popupBounce {
+    0%{transform:scale(0.5);opacity:0} 60%{transform:scale(1.05)} 100%{transform:scale(1);opacity:1}
+  }
+  .popup-card__title { font-size:1.2rem; font-weight:800; color:var(--gold) }
+  .popup-card__subtitle { font-size:0.85rem; color:var(--text-dim); margin-top:4px }
+  .popup-card__button {
+    margin-top:20px; padding:10px 28px; background:var(--gold); color:#000;
+    border:none; border-radius:20px; font-weight:700; cursor:pointer; font-size:0.9rem;
+    transition:transform 0.2s;
+  }
+  .popup-card__button:hover { transform:scale(1.05) }
+
+  /* Confetti */
+  .confetti-piece {
+    position:fixed; z-index:999; pointer-events:none; animation:confettiFall linear forwards;
+  }
+  @keyframes confettiFall {
+    0%{transform:translateY(-100px) rotate(0deg);opacity:1}
+    100%{transform:translateY(105vh) rotate(720deg);opacity:0}
+  }
+
+  /* Footer */
+  .footer { text-align:center; padding:20px; color:var(--text-dim); font-size:0.7rem; border-top:1px solid var(--border); margin-top:32px }
+  .footer a { color:var(--cyan); text-decoration:none }
+  .last-updated { color:var(--text-dim); font-size:0.65rem; margin-top:4px }
+
+  /* Update note */
+  .update-note {
+    text-align:center; font-size:0.7rem; color:var(--text-dim); margin-bottom:16px;
+    background:var(--surface); border:1px solid var(--border); border-radius:var(--radius-sm);
+    padding:6px 12px; display:inline-block;
+  }
+
+  .share-btn {
+    display:inline-block; margin-top:12px; padding:8px 20px;
+    background:var(--surface2); color:var(--gold); border:1px solid var(--gold);
+    border-radius:20px; cursor:pointer; font-size:0.8rem; font-weight:600;
+    transition:all 0.2s;
+  }
+  .share-btn:hover { background:var(--gold); color:#000 }
+
+  /* Sparkline */
+  .sparkline-wrap {
+    background:var(--surface); border:1px solid var(--border); border-radius:var(--radius);
+    padding:12px 16px; margin-bottom:16px; text-align:center;
+  }
+  .sparkline-wrap canvas { width:100%; height:auto; display:block }
+  .sparkline-label { font-size:0.65rem; color:var(--text-dim); margin-top:4px }
+
+  /* Share Card */
+  .share-card {
+    background:var(--surface2); border:2px solid var(--gold); border-radius:var(--radius);
+    padding:28px 32px; text-align:center; box-shadow:0 0 40px rgba(241,196,15,0.15);
+    max-width:440px; margin:0 20px; animation:popupBounce 0.5s cubic-bezier(0.175,0.885,0.32,1.275);
+  }
+  .share-card__title { font-size:1.15rem; font-weight:800; color:var(--gold); margin-bottom:14px }
+  .share-card__grid { display:grid; grid-template-columns:1fr 1fr; gap:4px 20px; margin-bottom:14px; font-size:0.75rem }
+  .share-card__grid-item { display:flex; justify-content:space-between; padding:3px 0; border-bottom:1px solid var(--border) }
+  .share-card__grid-code { color:var(--text-dim) }
+  .share-card__grid-rate { font-family:'JetBrains Mono',monospace; color:var(--text) }
+  .share-card__quote { font-size:0.78rem; color:var(--text-dim); font-style:italic; margin-bottom:16px }
+  .share-card__btn {
+    padding:8px 24px; background:var(--gold); color:#000; border:none;
+    border-radius:20px; font-weight:700; cursor:pointer; font-size:0.85rem;
+    transition:transform 0.2s; margin:4px;
+  }
+  .share-card__btn:hover { transform:scale(1.05) }
+  .share-card__btn.alt { background:transparent; color:var(--gold); border:1px solid var(--gold) }
+
+  @media (max-width:480px) {
+    .currency-grid { grid-template-columns:repeat(2, 1fr); gap:8px }
+    .currency-card { padding:12px }
+    .currency-card__rate { font-size:1.1rem }
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header">
+    <h1>IDR Pain Tracker</h1>
+    <div class="header-subtitle" id="subtitle">Memuat penderitaan...</div>
+    <button class="share-btn" onclick="showShareCard()" id="shareBtn" style="display:none">Share</button>
+  </div>
+
+  <div class="update-note">Data diperbarui setiap hari · Kurs ECB</div>
+
+  <div class="section-title">Nilai Tukar vs IDR <span class="count-badge" id="lastUpdate">-</span></div>
+  <div class="sparkline-wrap" id="sparklineWrap" style="display:none">
+    <canvas id="sparklineCanvas" width="920" height="160"></canvas>
+    <div class="sparkline-label">USD/IDR — 90 hari terakhir</div>
+  </div>
+  <div class="currency-grid" id="currencyGrid"></div>
+
+  <div class="footer">
+    <a href="https://www.frankfurter.app" target="_blank">Data: Frankfurter API</a>
+  </div>
+</div>
+
+<div class="popup-overlay" id="popupOverlay">
+  <div class="popup-card" id="popupCard">
+    <div class="popup-card__title" id="popupTitle"></div>
+    <div class="popup-card__subtitle" id="popupSubtitle"></div>
+    <button class="popup-card__button" onclick="closePopup()">OK</button>
+  </div>
+  <div class="share-card" id="shareCard" style="display:none">
+    <div class="share-card__title">IDR Pain Tracker</div>
+    <div class="share-card__grid" id="shareGrid"></div>
+    <div class="share-card__quote" id="shareQuote"></div>
+    <button class="share-card__btn" onclick="copyShareText()">Copy</button>
+    <button class="share-card__btn alt" onclick="closePopup()">Tutup</button>
+  </div>
+</div>
+
+<script>
+/* ========================================================================
+   IDR PAIN TRACKER — tracks major currencies vs IDR with achievements
+   Real data from Frankfurter API (free, no auth)
+   ======================================================================== */
+
+const CURRENCIES = [
+  { code:'USD', name:'US Dollar',     cc:'us', color:'#85bb65' },
+  { code:'SGD', name:'Singapura',     cc:'sg', color:'#ed2939' },
+  { code:'EUR', name:'Euro',          cc:'eu', color:'#003399' },
+  { code:'GBP', name:'Poundsterling', cc:'gb', color:'#c8102e' },
+  { code:'JPY', name:'Yen',           cc:'jp', color:'#bc002d' },
+  { code:'MYR', name:'Ringgit',       cc:'my', color:'#cc0001' },
+  { code:'AUD', name:'Aussie',        cc:'au', color:'#00843d' },
+  { code:'CNY', name:'Yuan',          cc:'cn', color:'#de2910' },
+];
+
+const ACHIEVEMENTS = [
+  // USD
+  { id:'usd_16000', name:'Deg-degan',          desc:'USD tembus 16,000',          emoji:'😰', currency:'USD', threshold:16000 },
+  { id:'usd_16500', name:'Napas Tersengal',    desc:'USD tembus 16,500',           emoji:'😮', currency:'USD', threshold:16500 },
+  { id:'usd_17000', name:'Kiamat Sudah Dekat', desc:'USD tembus 17,000',           emoji:'💀', currency:'USD', threshold:17000 },
+  { id:'usd_17800', name:'Game Over',          desc:'USD tembus 17,800',           emoji:'☠️', currency:'USD', threshold:17800 },
+  { id:'usd_18500', name:'Mati Rasa',          desc:'USD tembus 18,500 — udah gak ngerasa', emoji:'🫥', currency:'USD', threshold:18500, legendary:true },
+  { id:'usd_20000', name:'Reset Ekonomi',      desc:'USD tembus 20,000 — bubar',   emoji:'🌋', currency:'USD', threshold:20000, legendary:true },
+
+  // SGD
+  { id:'sgd_12000', name:'Mikir-mikir ke Singapur', desc:'SGD tembus 12,000',      emoji:'🤔', currency:'SGD', threshold:12000 },
+  { id:'sgd_13000', name:'Bye Universal Studios',   desc:'SGD tembus 13,000',      emoji:'👋', currency:'SGD', threshold:13000 },
+  { id:'sgd_14000', name:'Liat MBS dari Foto Aja',  desc:'SGD tembus 14,000',      emoji:'🏨', currency:'SGD', threshold:14000 },
+  { id:'sgd_15000', name:'Orchard Road? Cuma Nama', desc:'SGD tembus 15,000',      emoji:'🛍️', currency:'SGD', threshold:15000, legendary:true },
+
+  // MYR
+  { id:'myr_3700',  name:'KL pun Mahal',        desc:'MYR tembus 3,700',           emoji:'🫠', currency:'MYR', threshold:3700 },
+  { id:'myr_4000',  name:'Jajan di KL = Gaji Sebulan', desc:'MYR tembus 4,000',   emoji:'💸', currency:'MYR', threshold:4000 },
+  { id:'myr_4400',  name:'Petai pun Naik Harga', desc:'MYR tembus 4,400',          emoji:'🌿', currency:'MYR', threshold:4400 },
+  { id:'myr_5000',  name:'Malaysia Jauh di Mata',  desc:'MYR tembus 5,000',        emoji:'✈️', currency:'MYR', threshold:5000, legendary:true },
+
+  // EUR
+  { id:'eur_18000', name:'Eropa? Siapa Lo?',   desc:'EUR tembus 18,000',           emoji:'💶', currency:'EUR', threshold:18000 },
+  { id:'eur_20000', name:'Gelap Gulita',        desc:'EUR tembus 20,000',           emoji:'🌑', currency:'EUR', threshold:20000 },
+  { id:'eur_21000', name:'Nonton Eiffel di YouTube', desc:'EUR tembus 21,000',     emoji:'🗼', currency:'EUR', threshold:21000 },
+  { id:'eur_22000', name:'Benua Lain? Skip',    desc:'EUR tembus 22,000',           emoji:'🚫', currency:'EUR', threshold:22000, legendary:true },
+
+  // GBP
+  { id:'gbp_21000', name:'Teh Sore pun Suram',     desc:'GBP tembus 21,000',      emoji:'🫖', currency:'GBP', threshold:21000 },
+  { id:'gbp_23000', name:'Fish n Chips pun Mewah',  desc:'GBP tembus 23,000',      emoji:'🐟', currency:'GBP', threshold:23000 },
+  { id:'gbp_24000', name:'Raja Charles Pusing',     desc:'GBP tembus 24,000',      emoji:'👑', currency:'GBP', threshold:24000 },
+  { id:'gbp_25000', name:'London? LOL',             desc:'GBP tembus 25,000',      emoji:'🇬🇧', currency:'GBP', threshold:25000, legendary:true },
+
+  // JPY
+  { id:'jpy_110', name:'Ramen Instan Aja Dah',  desc:'1 JPY tembus 110 IDR',       emoji:'🍜', currency:'JPY', threshold:110 },
+  { id:'jpy_115', name:'Nonton Anime di Rumah', desc:'1 JPY tembus 115 IDR',       emoji:'📺', currency:'JPY', threshold:115 },
+  { id:'jpy_120', name:'Baca Manga Aja',        desc:'1 JPY tembus 120 IDR',       emoji:'📖', currency:'JPY', threshold:120 },
+  { id:'jpy_130', name:'Sayonara Jepang',       desc:'1 JPY tembus 130 IDR',       emoji:'👋', currency:'JPY', threshold:130, legendary:true },
+
+  // AUD
+  { id:'aud_11000', name:'Koala pun Nangis',    desc:'AUD tembus 11,000',           emoji:'🐨', currency:'AUD', threshold:11000 },
+  { id:'aud_12000', name:'Batal WHV',           desc:'AUD tembus 12,000',           emoji:'🦘', currency:'AUD', threshold:12000 },
+  { id:'aud_13000', name:'Sydney? Mimpi',       desc:'AUD tembus 13,000',           emoji:'🏙️', currency:'AUD', threshold:13000 },
+  { id:'aud_14000', name:'Opera House Cuma di Foto', desc:'AUD tembus 14,000',     emoji:'🎭', currency:'AUD', threshold:14000, legendary:true },
+
+  // CNY
+  { id:'cny_2400', name:'AliExpress pun Mikir',   desc:'CNY tembus 2,400',         emoji:'📦', currency:'CNY', threshold:2400 },
+  { id:'cny_2600', name:'Shopee Aja Dah',         desc:'CNY tembus 2,600',         emoji:'🛒', currency:'CNY', threshold:2600 },
+  { id:'cny_2800', name:'Made in China pun Mahal', desc:'CNY tembus 2,800',        emoji:'🏭', currency:'CNY', threshold:2800 },
+  { id:'cny_3000', name:'Tiongkok? Jauh',         desc:'CNY tembus 3,000',         emoji:'🧧', currency:'CNY', threshold:3000, legendary:true },
+
+  // Meta / streak
+  { id:'first_check', name:'Selamat Datang di Neraka', desc:'Pertama kali mantau', emoji:'👋', type:'meta' },
+  { id:'streak_3',    name:'Kecanduan Mantau',     desc:'Mantau 3 hari berturut',  emoji:'📊', type:'streak', threshold:3 },
+  { id:'streak_7',    name:'Full-Time Pantau',     desc:'Mantau 7 hari berturut',  emoji:'💼', type:'streak', threshold:7 },
+  { id:'streak_14',   name:'Analis Dadakan',       desc:'Mantau 14 hari berturut', emoji:'👁️', type:'streak', threshold:14 },
+  { id:'streak_30',   name:'Sejarawan Rupiah',     desc:'Mantau 30 hari berturut', emoji:'📜', type:'streak', threshold:30, legendary:true },
+  { id:'checks_50',   name:'Kolektor Penderitaan', desc:'Total 50x mantau',        emoji:'📈', type:'checks', threshold:50 },
+  { id:'checks_100',  name:'Dewan Penasihat BI',   desc:'Total 100x mantau — BI minta saran', emoji:'🏦', type:'checks', threshold:100, legendary:true },
+];
+
+const FUNNY_QUOTES = [
+  '"Rupiah bukan segalanya, tapi segalanya butuh Rupiah."',
+  '"Dulu 10rb bisa makan, sekarang 10rb cuma buat mikir."',
+  '"Rupiah turun, semangat juga turun."',
+  '"Kalau rupiah melemah terus, kapan aku yang dikuatin?"',
+  '"USD naik dikit, hidup langsung susah."',
+  '"Jangan tanya kenapa rupiah melemah, tanya kenapa kita masih optimis."',
+  '"1 USD = 1 mimpi yang hancur."',
+  '"Rupiahku adalah cerminan masa depanku — suram."',
+  '"Sehat-sehat ya rupiah, jangan sakit terus."',
+  '"Positive thinking: setidaknya kita masih punya rupiah."',
+  '"Selama masih ada nasi padang, hidup masih bisa dilanjutkan."',
+  '"Rupiah melemah bukan masalah — asal jangan hati yang melemah."',
+];
+
+// ── STORAGE ────────────────────────────────────────────────────────────
+const STORAGE_KEY = 'idr_pain_tracker_v3';
+
+function loadState() {
+  try { const raw = localStorage.getItem(STORAGE_KEY); return raw ? { ...defaultState(), ...JSON.parse(raw) } : defaultState() }
+  catch { return defaultState() }
+}
+function saveState(s) { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(s)) } catch {} }
+function defaultState() {
+  return { achievements:[], streakDates:[], totalChecks:0, lastRates:{}, lastFetch:null }
+}
+const state = loadState();
+
+// ── API ────────────────────────────────────────────────────────────────
+async function fetchRates() {
+  const resp = await fetch('/api/rates');
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const data = await resp.json();
+
+  const usdIdr = data.today.rates.IDR;
+  const rates = {};
+  for (const c of CURRENCIES) {
+    rates[c.code] = c.code === 'USD' ? usdIdr : usdIdr / data.today.rates[c.code];
+  }
+
+  // Compute yesterday's rates if available
+  let yesterdayRates = null;
+  if (data.yesterday) {
+    const yUsdIdr = data.yesterday.rates.IDR;
+    yesterdayRates = {};
+    for (const c of CURRENCIES) {
+      yesterdayRates[c.code] = c.code === 'USD' ? yUsdIdr : yUsdIdr / data.yesterday.rates[c.code];
+    }
+  }
+
+  // Compute avg daily change from monthly history
+  let monthlyAvg = null;
+  if (data.monthlyHistory && data.monthlyHistory.rates) {
+    const mDates = Object.keys(data.monthlyHistory.rates).sort();
+    if (mDates.length >= 2) {
+      const first = data.monthlyHistory.rates[mDates[0]];
+      const last = data.monthlyHistory.rates[mDates[mDates.length - 1]];
+      const days = mDates.length - 1;
+      monthlyAvg = {};
+      for (const c of CURRENCIES) {
+        const firstRate = c.code === 'USD' ? first.IDR : first.IDR / first[c.code];
+        const lastRate = c.code === 'USD' ? last.IDR : last.IDR / last[c.code];
+        if (firstRate && lastRate) {
+          monthlyAvg[c.code] = (lastRate - firstRate) / days;
+        }
+      }
+    }
+  }
+
+  return { rates, date: data.today.date, yesterdayRates, history: data.history, monthlyAvg };
+}
+
+// ── ACHIEVEMENT ENGINE ─────────────────────────────────────────────────
+function getTodayStr() { return new Date().toISOString().slice(0,10) }
+
+function updateStreak() {
+  const today = getTodayStr();
+  const dates = state.streakDates;
+
+  // Already checked today — don't increment
+  if (dates.length > 0 && dates[dates.length-1] === today) return dates.length;
+
+  const yesterday = new Date(); yesterday.setDate(yesterday.getDate()-1);
+  const yestStr = yesterday.toISOString().slice(0,10);
+
+  if (dates.length > 0 && dates[dates.length-1] === yestStr) {
+    dates.push(today);
+  } else {
+    dates.length = 0; dates.push(today);
+  }
+  while (dates.length > 40) dates.shift();
+  state.totalChecks++;
+  saveState(state);
+  return dates.length;
+}
+
+function checkAchievements(rates) {
+  const newly = [];
+  for (const ach of ACHIEVEMENTS) {
+    if (state.achievements.includes(ach.id)) continue;
+    let ok = false;
+    if (ach.type === 'meta') ok = state.totalChecks >= 1;
+    else if (ach.type === 'streak') ok = state.streakDates.length >= ach.threshold;
+    else if (ach.type === 'checks') ok = state.totalChecks >= ach.threshold;
+    else { const r = rates[ach.currency]; if (r && r >= ach.threshold) ok = true; }
+    if (ok) { state.achievements.push(ach.id); newly.push(ach); }
+  }
+  if (newly.length) saveState(state);
+  return newly;
+}
+
+// ── UI ─────────────────────────────────────────────────────────────────
+function renderCurrencyCards(rates, yesterdayRates, monthlyAvg) {
+  const grid = document.getElementById('currencyGrid');
+  grid.innerHTML = '';
+
+  for (const curr of CURRENCIES) {
+    const rate = rates[curr.code]; if (!rate) continue;
+    const prev = yesterdayRates ? yesterdayRates[curr.code] : null;
+    const change = prev ? ((rate - prev)/prev)*100 : null;
+    const changeColor = change !== null ? (change > 0 ? 'var(--red)' : change < 0 ? 'var(--green)' : 'var(--text-dim)') : 'var(--text-dim)';
+    const changeText = change !== null ? `${change >= 0 ? '+' : ''}${change.toFixed(2)}% vs kemarin`
+      : '&mdash; besok baru ada data';
+    const displayRate = Math.round(rate).toLocaleString('id-ID');
+
+    // Avg daily change over past month
+    let avgText = '', avgColor = '';
+    if (monthlyAvg && monthlyAvg[curr.code] !== undefined) {
+      const avg = monthlyAvg[curr.code];
+      const sign = avg > 0 ? '+' : avg < 0 ? '-' : '';
+      avgColor = avg > 0 ? 'var(--red)' : avg < 0 ? 'var(--green)' : 'var(--text-dim)';
+      const absAvg = Math.abs(avg);
+      const formatted = curr.code === 'JPY' ? absAvg.toFixed(2) : Math.round(absAvg).toLocaleString('id-ID');
+      avgText = `Avg ${sign}Rp${formatted}/hari (7 hari)`;
+    }
+
+    const nextAch = ACHIEVEMENTS
+      .filter(a => a.currency === curr.code && !state.achievements.includes(a.id))
+      .sort((a,b) => a.threshold - b.threshold)[0];
+
+    const card = document.createElement('div');
+    card.className = 'currency-card';
+    card.innerHTML = `
+      <div class="currency-card__header">
+        <img class="currency-card__flag" src="https://flagcdn.com/w80/${curr.cc}.png" alt="${curr.code}" loading="lazy">
+        <span class="currency-card__code">${curr.code}/IDR</span>
+        <span class="currency-card__name">${curr.name}</span>
+      </div>
+      <div class="currency-card__rate" style="color:${changeColor}">Rp${displayRate}</div>
+      <div class="currency-card__change" style="color:${changeColor}">${changeText}</div>
+      ${avgText ? `<div class="currency-card__avg" style="color:${avgColor}">${avgText}</div>` : ''}
+      ${nextAch ? `
+        <div class="currency-card__next-ach">
+          <div class="next-ach__label">Next: ${nextAch.name}</div>
+          <div class="next-ach__threshold">Unlocks at Rp${nextAch.threshold.toLocaleString('id-ID')}</div>
+        </div>
+      ` : `<div class="currency-card__next-ach"><div class="next-ach__label">Semua tercapai</div></div>`}
+    `;
+    grid.appendChild(card);
+  }
+}
+
+function randomQuote() { return FUNNY_QUOTES[Math.floor(Math.random()*FUNNY_QUOTES.length)]; }
+
+// ── CONFETTI ───────────────────────────────────────────────────────────
+function spawnConfetti(count=60) {
+  const colors = ['#e74c3c','#f1c40f','#2ecc71','#3498db','#9b59b6','#e67e22','#00d4ff','#ff6b6b','#ffa502','#7bed9f'];
+  for (let i=0;i<count;i++) {
+    const el=document.createElement('div'); el.className='confetti-piece';
+    el.style.left=Math.random()*100+'%'; el.style.top=-(10+Math.random()*60)+'px';
+    el.style.width=(5+Math.random()*10)+'px'; el.style.height=(5+Math.random()*10)+'px';
+    el.style.background=colors[Math.floor(Math.random()*colors.length)];
+    el.style.borderRadius=Math.random()>0.5?'50%':'2px';
+    el.style.animationDuration=(2+Math.random()*3)+'s';
+    el.style.animationDelay=Math.random()*0.5+'s';
+    document.body.appendChild(el);
+    setTimeout(()=>el.remove(),4000);
+  }
+}
+
+// ── POPUP QUEUE ────────────────────────────────────────────────────────
+let popupQueue=[], popupActive=false;
+
+function showAchievementPopup(ach) {
+  popupQueue.push(ach);
+  if (!popupActive) processPopup();
+}
+function processPopup() {
+  if (!popupQueue.length) { popupActive=false; return; }
+  popupActive=true; const ach=popupQueue.shift();
+  document.getElementById('popupTitle').textContent=ach.name;
+  document.getElementById('popupSubtitle').textContent=ach.desc;
+  const card=document.getElementById('popupCard');
+  card.classList.toggle('legendary', !!ach.legendary);
+  document.getElementById('popupOverlay').classList.add('active');
+  spawnConfetti(ach.legendary?120:30);
+}
+function closePopup() {
+  document.getElementById('popupOverlay').classList.remove('active');
+  document.getElementById('popupCard').style.display = '';
+  document.getElementById('shareCard').style.display = 'none';
+  setTimeout(processPopup,400);
+}
+
+// ── SHARE & SPARKLINE ──────────────────────────────────────────────────
+let currentView = { rates:null, yesterdayRates:null, history:null };
+
+function showShareCard() {
+  if (!currentView.rates) return;
+  const r = currentView.rates;
+
+  // All rates in 2-column grid
+  const grid = document.getElementById('shareGrid');
+  grid.innerHTML = CURRENCIES.map(c => {
+    const rate = c.code === 'JPY' ? r[c.code].toFixed(2) : Math.round(r[c.code]).toLocaleString('id-ID');
+    return `<div class="share-card__grid-item">
+      <span class="share-card__grid-code">${c.code}/IDR</span>
+      <span class="share-card__grid-rate">Rp${rate}</span>
+    </div>`;
+  }).join('');
+
+  document.getElementById('shareQuote').textContent = randomQuote();
+  document.getElementById('popupCard').style.display = 'none';
+  document.getElementById('shareCard').style.display = '';
+  document.getElementById('popupOverlay').classList.add('active');
+}
+
+function copyShareText() {
+  if (!currentView.rates) return;
+  const r = currentView.rates;
+
+  const lines = CURRENCIES.map(c => {
+    const rate = c.code === 'JPY' ? r[c.code].toFixed(2) : Math.round(r[c.code]).toLocaleString('id-ID');
+    return `${c.code}/IDR = Rp${rate}`;
+  });
+
+  const text = [
+    'IDR Pain Tracker',
+    '',
+    ...lines,
+    '',
+    randomQuote(),
+    '',
+    window.location.href,
+  ].join('\n');
+
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.querySelector('.share-card__btn');
+    btn.textContent = 'Tersalin!';
+    setTimeout(() => { btn.textContent = 'Copy'; }, 1500);
+  }).catch(() => {});
+}
+
+function drawSparkline(history) {
+  if (!history || !history.rates) return;
+  const wrap = document.getElementById('sparklineWrap');
+  const canvas = document.getElementById('sparklineCanvas');
+  wrap.style.display = 'block';
+
+  const rect = wrap.getBoundingClientRect();
+  const w = Math.min(rect.width - 32, 920), h = 160;
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  const dates = Object.keys(history.rates).sort();
+  const values = dates.map(d => history.rates[d].IDR);
+  const min = Math.min(...values), max = Math.max(...values);
+  // Add 10% padding so data doesn't hug chart edges
+  const range = max - min || 1;
+  const displayMin = min - range * 0.10;
+  const displayMax = max + range * 0.10;
+  const pad = { top: 18, right: 50, bottom: 28, left: 60 };
+  const pw = w - pad.left - pad.right, ph = h - pad.top - pad.bottom;
+
+  const yPos = v => pad.top + ph * (1 - (v - displayMin) / (displayMax - displayMin));
+
+  // Background
+  ctx.fillStyle = '#14141f';
+  ctx.fillRect(0, 0, w, h);
+
+  // Y-axis ticks & grid
+  const yTicks = [displayMin, displayMin + (displayMax-displayMin)/3, displayMin + (displayMax-displayMin)*2/3, displayMax];
+  ctx.fillStyle = '#8888a0';
+  ctx.font = '10px monospace';
+  ctx.textAlign = 'right';
+  yTicks.forEach(v => {
+    const y = yPos(v);
+    ctx.fillText(`Rp${Math.round(v).toLocaleString('id-ID')}`, pad.left - 6, y + 4);
+    // Grid line
+    ctx.strokeStyle = '#2a2a3e'; ctx.lineWidth = 0.5;
+    ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(w - pad.right, y); ctx.stroke();
+  });
+
+  // X-axis date labels
+  ctx.fillStyle = '#8888a0';
+  ctx.font = '9px system-ui';
+  ctx.textAlign = 'center';
+  const firstDate = dates[0], lastDate = dates[dates.length-1];
+  const fmt = s => { const d = new Date(s); return d.toLocaleDateString('id-ID',{month:'short',day:'numeric'}); };
+  ctx.fillText(fmt(firstDate), pad.left, h - 4);
+  ctx.fillText(fmt(lastDate), w - pad.right, h - 4);
+
+  // Threshold lines every 1000 (dashed, labeled on right)
+  const threshStart = Math.floor(displayMin / 1000) * 1000;
+  const threshEnd = Math.ceil(displayMax / 1000) * 1000;
+  for (let t = threshStart; t <= threshEnd; t += 1000) {
+    const y = yPos(t);
+    if (y < pad.top || y > pad.top + ph) continue;
+    ctx.strokeStyle = 'rgba(255,107,107,0.4)';
+    ctx.setLineDash([3, 5]);
+    ctx.beginPath(); ctx.moveTo(pad.left, y); ctx.lineTo(w - pad.right, y); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#ff6b6b';
+    ctx.font = '8px system-ui';
+    ctx.textAlign = 'left';
+    ctx.fillText(`${t/1000}k`, w - pad.right + 4, y + 3);
+  }
+
+  // Data line
+  ctx.strokeStyle = '#ff6b6b';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  const stepX = pw / (values.length - 1 || 1);
+  values.forEach((v, i) => {
+    const x = pad.left + i * stepX;
+    const y = yPos(v);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  // End dot & value
+  const lastX = pad.left + (values.length-1) * stepX;
+  const lastY = yPos(values[values.length-1]);
+  ctx.fillStyle = '#ff6b6b';
+  ctx.beginPath(); ctx.arc(lastX, lastY, 5, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 10px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(`Rp${Math.round(values[values.length-1]).toLocaleString('id-ID')}`, lastX, lastY - 10);
+}
+
+// ── MAIN ───────────────────────────────────────────────────────────────
+async function init() {
+  try {
+    updateStreak();
+    const {rates, date, yesterdayRates, history, monthlyAvg} = await fetchRates();
+
+    // Store for share/sparkline
+    currentView = { rates, yesterdayRates, history };
+
+    const existingAchs = [...state.achievements];
+    const newly = checkAchievements(rates);
+    const freshUnlocks = newly.filter(ach => !existingAchs.includes(ach.id));
+    state.lastRates = rates; state.lastFetch = new Date().toISOString(); saveState(state);
+
+    renderCurrencyCards(rates, yesterdayRates, monthlyAvg);
+
+    // Draw sparkline & show share button
+    if (history) drawSparkline(history);
+    document.getElementById('shareBtn').style.display = 'inline-block';
+
+    const timeStr = new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+    document.getElementById('lastUpdate').textContent = `${date} · ${timeStr} WIB`;
+    document.getElementById('subtitle').textContent = randomQuote();
+
+    for (const ach of freshUnlocks) {
+      await new Promise(r=>setTimeout(r,250));
+      showAchievementPopup(ach);
+    }
+
+  } catch(err) {
+    console.error('Fetch gagal:', err);
+    if (state.lastRates && Object.keys(state.lastRates).length) {
+      document.getElementById('subtitle').textContent = '⚠️ Gagal fetch data live — menampilkan cache';
+      document.getElementById('lastUpdate').textContent = '⚠️ Offline · Data cache';
+      renderCurrencyCards(state.lastRates, null);
+    } else {
+      document.getElementById('subtitle').textContent = 'Server sibuk — seperti kita sibuk mikirin rupiah... 😢';
+      document.getElementById('currencyGrid').innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:40px;color:var(--text-dim)">Gagal ambil data kurs. Coba refresh halaman.</div>';
+    }
+  }
+}
+
+init();
+setInterval(init, 300000); // auto-refresh every 5 min
+</script>
+</body>
+</html>
