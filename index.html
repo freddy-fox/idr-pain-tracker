@@ -642,9 +642,7 @@ async function init() {
     // Store for share/sparkline
     currentView = { rates, yesterdayRates, history };
 
-    const existingAchs = [...state.achievements];
-    const newly = checkAchievements(rates);
-    const freshUnlocks = newly.filter(ach => !existingAchs.includes(ach.id));
+    checkAchievements(rates);
     state.lastRates = rates; state.lastFetch = new Date().toISOString(); saveState(state);
 
     renderCurrencyCards(rates, yesterdayRates, monthlyAvg);
@@ -656,11 +654,6 @@ async function init() {
     const timeStr = new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
     document.getElementById('lastUpdate').textContent = `${date} · ${timeStr} WIB`;
     document.getElementById('subtitle').textContent = randomQuote();
-
-    for (const ach of freshUnlocks) {
-      await new Promise(r=>setTimeout(r,250));
-      showAchievementPopup(ach);
-    }
 
   } catch(err) {
     console.error('Fetch gagal:', err);
